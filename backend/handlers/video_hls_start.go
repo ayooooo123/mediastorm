@@ -80,12 +80,6 @@ func (h *VideoHandler) StartHLSSession(w http.ResponseWriter, r *http.Request) {
 			forceAAC = settings.Playback.ForceAACTranscoding
 		}
 	}
-	// Check both "startOffset" (frontend) and "start" (legacy) parameter names
-	startParam := strings.TrimSpace(r.URL.Query().Get("startOffset"))
-	if startParam == "" {
-		startParam = strings.TrimSpace(r.URL.Query().Get("start"))
-	}
-
 	if hasDV && isDolbyVisionProfile7(dvProfile) {
 		videoTracef("[video] Dolby Vision profile 7 detected for path=%q; falling back to HDR10-only HLS output", cleanPath)
 		hasDV = false
@@ -93,14 +87,7 @@ func (h *VideoHandler) StartHLSSession(w http.ResponseWriter, r *http.Request) {
 		hasHDR = true // DV Profile 7 has HDR10 base layer
 	}
 
-	startSeconds := 0.0
-	if startParam != "" {
-		if parsed, err := strconv.ParseFloat(startParam, 64); err == nil && parsed >= 0 {
-			startSeconds = parsed
-		} else {
-			log.Printf("[video] invalid start offset %q for HLS session; defaulting to 0", startParam)
-		}
-	}
+	startSeconds := parseStartOffsetParam(r)
 
 	// Support percentage-based resume (from Trakt imports where real duration is unknown).
 	// If startPercent is provided and startOffset is not, probe the file duration and compute.

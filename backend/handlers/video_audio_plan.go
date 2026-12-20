@@ -292,6 +292,9 @@ type mpegTsEncodeInput struct {
 	audioChannels  int
 	hdr            bool
 	sourceTransfer string
+	// startOffset is where in the item the mux begins, already keyframe-aligned
+	// and validated. Zero starts at the beginning.
+	startOffset float64
 }
 
 // buildMpegTsArgs assembles the complete ffmpeg invocation for the legacy DLNA
@@ -317,6 +320,14 @@ func buildMpegTsArgs(in mpegTsEncodeInput, caps HWAccelCaps) []string {
 	args = append(args, "-nostdin", "-loglevel", "error")
 	// Hardware device initialization has to precede -i.
 	args = append(args, encode.GlobalArgs...)
+	if in.startOffset > 0 {
+		// Input seeking, so the demuxer discards everything before the offset
+		// instead of the encoder throwing away decoded frames. Accurate seek is
+		// left on and costs nothing here: the offset is already a keyframe, and
+		// the mux has to begin exactly where the response says it does because
+		// the renderer's clock restarts at zero and reports no absolute time.
+		args = append(args, "-ss", fmt.Sprintf("%.3f", in.startOffset))
+	}
 	args = append(args, "-i", in.inputURL)
 
 	videoMap := strings.TrimSpace(in.videoMap)

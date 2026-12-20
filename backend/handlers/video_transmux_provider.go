@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"net/url"
 	"os/exec"
@@ -44,16 +45,28 @@ func (h *VideoHandler) streamWithTransmuxProvider(w http.ResponseWriter, r *http
 			writeDlnaMpegTsHeaders(w, r)
 		}
 
+		duration := 0.0
 		if h.ffprobePath != "" {
 			if meta, err := h.runFFProbeFromProvider(ctx, cleanPath); err == nil && meta != nil {
-				if duration := parseFloat(meta.Format.Duration); duration > 0 {
-					dur := fmt.Sprintf("%.3f", duration)
-					w.Header().Set("X-Content-Duration", dur)
-					w.Header().Set("Content-Duration", dur)
-				}
+				duration = parseFloat(meta.Format.Duration)
 			} else if err != nil && !errors.Is(err, context.Canceled) {
 				log.Printf("[video] provider ffprobe duration lookup failed for %q: %v", cleanPath, err)
 			}
+		}
+
+		if container == outputMpegTs {
+			// The renderer HEADs before it opens the stream, and the answer has
+			// to describe the same cut the GET will serve.
+			if startOffset := h.resolveMpegTsStartOffset(ctx, cleanPath, parseStartOffsetParam(r), duration); startOffset > 0 {
+				w.Header().Set(dlnaStartOffsetHeader, fmt.Sprintf("%.3f", startOffset))
+				duration = math.Max(duration-startOffset, 0)
+			}
+		}
+
+		if duration > 0 {
+			dur := fmt.Sprintf("%.3f", duration)
+			w.Header().Set("X-Content-Duration", dur)
+			w.Header().Set("Content-Duration", dur)
 		}
 
 		w.WriteHeader(http.StatusOK)
@@ -84,8 +97,13 @@ func (h *VideoHandler) streamWithTransmuxProvider(w http.ResponseWriter, r *http
 
 	var plan transmuxPlan
 	if container == outputMpegTs {
-		plan = h.buildMpegTsPlan(meta, "pipe:0", fallbackReason)
-		log.Printf("[video] DLNA avc-ts output path=%q duration=%.3f ffmpeg=%s", cleanPath, plan.duration, strings.Join(plan.args, " "))
+		itemDuration := 0.0
+		if meta != nil {
+			itemDuration = parseFloat(meta.Format.Duration)
+		}
+		startOffset := h.resolveMpegTsStartOffset(ctx, cleanPath, parseStartOffsetParam(r), itemDuration)
+		plan = h.buildMpegTsPlan(meta, "pipe:0", fallbackReason, startOffset)
+		log.Printf("[video] DLNA avc-ts output path=%q start=%.3f remaining=%.3f ffmpeg=%s", cleanPath, plan.startOffset, plan.duration, strings.Join(plan.args, " "))
 	} else {
 		plan = h.buildTransmuxPlan(meta, "pipe:0", forceAAC, fallbackReason)
 	}
@@ -165,6 +183,9 @@ func (h *VideoHandler) streamWithTransmuxProvider(w http.ResponseWriter, r *http
 	w.Header().Set("Accept-Ranges", "none")
 	if plan.container == outputMpegTs {
 		writeDlnaMpegTsHeaders(w, r)
+		if plan.startOffset > 0 {
+			w.Header().Set(dlnaStartOffsetHeader, fmt.Sprintf("%.3f", plan.startOffset))
+		}
 	}
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("Transfer-Encoding", "chunked")

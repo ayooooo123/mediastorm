@@ -272,7 +272,11 @@ type transmuxPlan struct {
 	dolbyVisionProfile string
 	usedProbe          bool
 	movflags           string
-	duration           float64
+	// duration is the length of what this plan actually produces: the item's
+	// duration less startOffset.
+	duration float64
+	// startOffset is where in the item the produced stream begins.
+	startOffset float64
 }
 
 type ffprobeOutput struct {

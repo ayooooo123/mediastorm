@@ -7,7 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
+	"math"
+	"net/http"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
@@ -38,12 +42,72 @@ func (h *VideoHandler) dlnaEncodeCaps() HWAccelCaps {
 	return h.dlnaCaps
 }
 
+// dlnaStartOffsetHeader names the second of the item the transport stream
+// begins at. A renderer on this rung restarts its clock at zero and reports no
+// absolute time, so this is the only thing that lets a caller turn that clock
+// back into a position in the item.
+const dlnaStartOffsetHeader = "X-Start-Offset"
+
+// parseStartOffsetParam reads the seconds-into-the-item a stream was asked to
+// begin at. "startOffset" is what the frontend sends and "start" is the older
+// name; both the HLS session endpoint and the progressive MPEG-TS arm accept
+// either. Anything absent, unparseable, negative or non-finite means "from the
+// beginning", so a malformed value never changes what the caller receives.
+func parseStartOffsetParam(r *http.Request) float64 {
+	if r == nil || r.URL == nil {
+		return 0
+	}
+	raw := strings.TrimSpace(r.URL.Query().Get("startOffset"))
+	if raw == "" {
+		raw = strings.TrimSpace(r.URL.Query().Get("start"))
+	}
+	if raw == "" {
+		return 0
+	}
+	parsed, err := strconv.ParseFloat(raw, 64)
+	if err != nil || parsed < 0 || math.IsNaN(parsed) || math.IsInf(parsed, 0) {
+		log.Printf("[video] invalid start offset %q; starting from the beginning", raw)
+		return 0
+	}
+	return parsed
+}
+
+// resolveMpegTsStartOffset turns a requested start offset into the one the mux
+// will really begin at: clamped inside the item the way an HLS session clamps
+// its own, then moved onto the keyframe FFmpeg's input seek lands on. The
+// reported offset therefore describes the stream that is served, not the one
+// that was asked for.
+func (h *VideoHandler) resolveMpegTsStartOffset(ctx context.Context, cleanPath string, requested, duration float64) float64 {
+	if requested <= 0 {
+		return 0
+	}
+	if duration > 0 && requested >= duration {
+		requested = math.Max(duration-4, 0)
+		if requested == 0 {
+			return 0
+		}
+	}
+	// Keyframe probing needs a seekable URL for the source, which only the HLS
+	// manager knows how to resolve; without it the requested second stands.
+	if h.hlsManager == nil {
+		return requested
+	}
+	aligned := h.hlsManager.probeKeyframePosition(ctx, cleanPath, requested)
+	if aligned <= 0 || math.IsNaN(aligned) || math.IsInf(aligned, 0) || (duration > 0 && aligned >= duration) {
+		return requested
+	}
+	return aligned
+}
+
 // buildMpegTsPlan produces the H.264/AC3 MPEG-TS transcode plan for legacy DLNA
-// renderers.
-func (h *VideoHandler) buildMpegTsPlan(meta *ffprobeOutput, inputSpecifier, fallbackReason string) transmuxPlan {
+// renderers. startOffset is where in the item the mux begins; the plan's
+// duration is then the remainder, because a stream cut at an offset carries
+// only what is left of the item.
+func (h *VideoHandler) buildMpegTsPlan(meta *ffprobeOutput, inputSpecifier, fallbackReason string, startOffset float64) transmuxPlan {
 	plan := transmuxPlan{
-		container: outputMpegTs,
-		videoMap:  "0:v:0",
+		container:   outputMpegTs,
+		videoMap:    "0:v:0",
+		startOffset: startOffset,
 		audio: audioPlan{
 			mode:   audioPlanTranscode,
 			reason: "dlna avc-ts renderers require ac3 audio",
@@ -53,7 +117,8 @@ func (h *VideoHandler) buildMpegTsPlan(meta *ffprobeOutput, inputSpecifier, fall
 		inputURL: inputSpecifier,
 		videoMap: plan.videoMap,
 		// The "?" keeps ffmpeg from failing outright on a video-only source.
-		audioMap: "0:a:0?",
+		audioMap:    "0:a:0?",
+		startOffset: startOffset,
 	}
 
 	if meta == nil {
@@ -65,7 +130,7 @@ func (h *VideoHandler) buildMpegTsPlan(meta *ffprobeOutput, inputSpecifier, fall
 	}
 
 	plan.usedProbe = true
-	plan.duration = parseFloat(meta.Format.Duration)
+	plan.duration = math.Max(parseFloat(meta.Format.Duration)-startOffset, 0)
 
 	if stream := selectPrimaryVideoStream(meta); stream != nil {
 		plan.videoMap = fmt.Sprintf("0:%d", stream.Index)
