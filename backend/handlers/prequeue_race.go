@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"novastream/internal/mediaidentity"
 	"novastream/internal/mediaresolve"
 	"novastream/models"
 )
@@ -379,6 +380,57 @@ func prequeueCandidateAttempt(index int, result models.NZBResult, outcome string
 		Outcome:     outcome,
 		DurationMs:  time.Since(start).Milliseconds(),
 	}
+}
+
+// prequeueCandidateEpisodeGuard checks episode match for targetEpisode. The target
+// stays in TMDB order, but a mapped season is released under the provider's own
+// numbering (Lizzie Borden is TMDB 299939 S01 and Cinemeta Monster S04; anime
+// mappings restart or continue numbering), and filtering already accepts those
+// releases and stamps their release code into targetSeason and targetEpisode.
+// Every such code is legitimate here; only a release that mismatches every
+// accepted code is for a different episode.
+func prequeueCandidateEpisodeGuard(result models.NZBResult, titleID string, targetEpisode *models.EpisodeReference) (explicitMismatch bool, matchesMappedCode bool) {
+	if targetEpisode == nil || targetEpisode.SeasonNumber <= 0 || targetEpisode.EpisodeNumber <= 0 {
+		return false, false
+	}
+	episodeCode := mediaresolve.EpisodeCode{Season: targetEpisode.SeasonNumber, Episode: targetEpisode.EpisodeNumber}
+	acceptedCodes := []mediaresolve.EpisodeCode{episodeCode}
+	var mappedCodes []mediaresolve.EpisodeCode
+	if mapped, ok := mediaidentity.KnownAnthologyEpisode(
+		titleID,
+		targetEpisode.SeasonNumber,
+		targetEpisode.EpisodeNumber,
+	); ok {
+		mappedCodes = append(mappedCodes, mediaresolve.EpisodeCode{Season: mapped.Season, Episode: mapped.Episode})
+	}
+	if result.Attributes["mappedCatalogEpisode"] == fmt.Sprintf("S%02dE%02d", episodeCode.Season, episodeCode.Episode) &&
+		result.Attributes["mappedCatalogNumbering"] == models.EpisodeNumberingKey(targetEpisode.Numbering) {
+		season, seasonErr := strconv.Atoi(result.Attributes["targetSeason"])
+		episode, episodeErr := strconv.Atoi(result.Attributes["targetEpisode"])
+		if seasonErr == nil && episodeErr == nil && season > 0 && episode > 0 {
+			mappedCodes = append(mappedCodes, mediaresolve.EpisodeCode{Season: season, Episode: episode})
+		}
+	}
+	acceptedCodes = append(acceptedCodes, mappedCodes...)
+	mismatchesEvery := true
+	for _, code := range acceptedCodes {
+		if !mediaresolve.CandidateExplicitlyMismatchesEpisode(result.Title, code) {
+			mismatchesEvery = false
+			break
+		}
+	}
+	if mismatchesEvery {
+		return true, false
+	}
+	// A release carrying a mapped code is already identified by season and episode,
+	// so the absolute-number cross-check does not apply: the mapped season restarts
+	// numbering and filtering drops the absolute target for exactly these releases.
+	for _, code := range mappedCodes {
+		if mediaresolve.CandidateMatchesEpisode(result.Title, code) {
+			return false, true
+		}
+	}
+	return false, false
 }
 
 // prequeueCandidateAbsoluteEpisodeMismatch reports whether a single-episode

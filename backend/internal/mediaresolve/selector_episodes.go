@@ -6,6 +6,17 @@ import (
 	"strings"
 )
 
+// CandidateExplicitlyMismatchesEpisode returns true if candidateLabel carries an explicit
+// SXXEXX code that does not match the target episode. Season packs and releases without
+// explicit episode numbers return false so they remain eligible for multi-file resolution.
+func CandidateExplicitlyMismatchesEpisode(candidateLabel string, target EpisodeCode) bool {
+	season, episode, ok := parseEpisodeFromString(candidateLabel)
+	if ok && (season != target.Season || episode != target.Episode) {
+		return true
+	}
+	return false
+}
+
 // CandidateMatchesEpisode checks if the candidate label contains the target SXXEXX code.
 func CandidateMatchesEpisode(candidateLabel string, target EpisodeCode) bool {
 	season, episode, ok := parseEpisodeFromString(candidateLabel)

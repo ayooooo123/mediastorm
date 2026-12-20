@@ -343,6 +343,7 @@ func (h *PrequeueHandler) runPrequeueWorker(prequeueID, titleID, titleName, imdb
 	copyVideo := h.copyVideoPolicyFor(prequeueID)
 	choice, resolveErr := h.resolveCandidates(ctx, prequeueID, candidates, prequeueResolutionOptions{
 		mediaType:              mediaType,
+		titleID:                titleID,
 		targetEpisode:          targetEpisode,
 		runtimeMinutes:         movieRuntimeMinutes,
 		userID:                 userID,

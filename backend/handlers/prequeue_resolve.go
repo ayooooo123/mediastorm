@@ -54,8 +54,14 @@ func (h *PrequeueHandler) resolveCandidates(ctx context.Context, prequeueID stri
 			}
 		}()
 
-		if parsedEp, mismatch := prequeueCandidateAbsoluteEpisodeMismatch(result, opts.targetEpisode); mismatch {
-			log.Printf("[prequeue] Skipping result [%d] - episode %d doesn't match target (S%02dE%02d/abs:%d): %s",
+		explicitMismatch, matchesMappedCode := prequeueCandidateEpisodeGuard(result, opts.titleID, opts.targetEpisode)
+		if explicitMismatch {
+			log.Printf("[prequeue] Skipping result [%d] - release explicitly mismatches target (S%02dE%02d): %s",
+				i, opts.targetEpisode.SeasonNumber, opts.targetEpisode.EpisodeNumber, result.Title)
+			return nil, nil, nil
+		}
+		if parsedEp, mismatch := prequeueCandidateAbsoluteEpisodeMismatch(result, opts.targetEpisode); mismatch && !matchesMappedCode {
+			log.Printf("[prequeue] Skipping result [%d] - absolute episode %d doesn't match target (S%02dE%02d/abs:%d): %s",
 				i, parsedEp, opts.targetEpisode.SeasonNumber, opts.targetEpisode.EpisodeNumber, opts.targetEpisode.AbsoluteEpisodeNumber, result.Title)
 			return nil, nil, nil
 		}

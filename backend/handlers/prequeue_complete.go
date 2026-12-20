@@ -361,6 +361,7 @@ type prequeueResolutionChoice struct {
 // prequeueResolutionOptions configures the resolution phase.
 type prequeueResolutionOptions struct {
 	mediaType     string
+	titleID       string
 	targetEpisode *models.EpisodeReference
 	// runtimeMinutes is the movie's listed runtime (0 when unknown); episodes
 	// use targetEpisode.RuntimeMinutes.
