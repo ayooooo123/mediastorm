@@ -122,6 +122,11 @@ func (run *liveTranscodeRun) buildLiveFFmpegCommand() (done bool) {
 		// options abort the command ("Option ... not found").
 		if run.hlsInput {
 			args = append(args,
+				"-readrate", "1",
+				"-http_persistent", "0",
+				"-seg_max_retry", "5",
+				"-reconnect_on_network_error", "1",
+				"-reconnect_on_http_error", "4xx,5xx",
 				"-allowed_extensions", "ALL",
 				"-allowed_segment_extensions", "ALL",
 				"-extension_picky", "0",

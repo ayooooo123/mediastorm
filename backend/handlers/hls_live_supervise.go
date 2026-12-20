@@ -129,9 +129,18 @@ const liveStallTimeoutFloor = 45 * time.Second
 
 const liveStallTargetDurations = 3
 
-func liveStallTimeoutForOutputDir(outputDir string) time.Duration {
+func liveStallTimeoutForOutputDir(outputDir string, targets ...string) time.Duration {
 	targetDuration := readLivePlaylistTargetDuration(filepath.Join(outputDir, "stream.m3u8"))
 	derived := time.Duration(targetDuration*liveStallTargetDurations) * time.Second
+	if len(targets) > 0 && !isNativeLivePlaybackTarget(targets[0]) {
+		if derived > 15*time.Second {
+			return 15 * time.Second
+		}
+		if derived < 6*time.Second {
+			return 6 * time.Second
+		}
+		return derived
+	}
 	if derived > liveStallTimeoutFloor {
 		return derived
 	}
@@ -268,7 +277,7 @@ func liveHLSOutputArgsFor(copyVideo bool, segmentPattern, playlistPath string, r
 
 	return append(args,
 		"-f", "hls",
-		"-hls_init_time", "1",
+		"-hls_init_time", "2",
 		"-hls_time", "2",
 		"-hls_list_size", listSize,
 		"-hls_flags", hlsFlags,

@@ -58,9 +58,9 @@ const liveMasterStallTimeout = 15 * time.Second
 // liveStallTimeout is the starvation budget for a run: liveStallTimeoutForOutputDir, or for a
 // master-playlist input the shorter liveMasterStallTimeout, still at least three output target
 // durations so a source with long keyframe gaps is not restarted between segments.
-func liveStallTimeout(outputDir string, masterInput bool) time.Duration {
+func liveStallTimeout(outputDir string, masterInput bool, targets ...string) time.Duration {
 	if !masterInput {
-		return liveStallTimeoutForOutputDir(outputDir)
+		return liveStallTimeoutForOutputDir(outputDir, targets...)
 	}
 	derived := time.Duration(readLivePlaylistTargetDuration(filepath.Join(outputDir, "stream.m3u8"))*liveStallTargetDurations) * time.Second
 	if derived > liveMasterStallTimeout {

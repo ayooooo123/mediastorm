@@ -193,7 +193,7 @@ func (run *liveTranscodeRun) runLiveFFmpeg() (done bool) {
 						return
 					}
 				}
-				stallTimeout := liveStallTimeout(run.session.OutputDir, run.masterInput)
+				stallTimeout := liveStallTimeout(run.session.OutputDir, run.masterInput, run.session.PlaybackTarget)
 				if time.Since(lastProgress) < stallTimeout {
 					continue
 				}
