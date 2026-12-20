@@ -176,6 +176,7 @@ func (px *externalProxyRun) writeExternalResponseHeaders() (done bool) {
 
 	// Write status code
 	px.w.WriteHeader(px.resp.StatusCode)
+	_ = http.NewResponseController(px.w).Flush()
 
 	// For HEAD requests, we're done
 	if px.r.Method == http.MethodHead {

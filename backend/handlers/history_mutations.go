@@ -300,6 +300,9 @@ func (h *HistoryHandler) UpdatePlaybackProgress(w http.ResponseWriter, r *http.R
 			break
 		}
 	}
+	if h.Archiver != nil {
+		h.Archiver.OnPlaybackStarted(update)
+	}
 	if reason, migrate := GetStreamTracker().ShouldMigratePlayback(userID, update); migrate {
 		progress.MigrationRequested = true
 		progress.MigrationReason = reason

@@ -197,6 +197,9 @@ func (px *externalProxyRun) prepareExternalRequest() (done bool) {
 		}
 		if rangeValue != "" {
 			proxyReq.Header.Set("Range", rangeValue)
+			if ifRange := px.r.Header.Get("If-Range"); ifRange != "" {
+				proxyReq.Header.Set("If-Range", ifRange)
+			}
 		}
 		proxyReq.Header.Set("User-Agent", "VLC/3.0.18 LibVLC/3.0.18")
 		proxyReq.Header.Set("Accept", "*/*")

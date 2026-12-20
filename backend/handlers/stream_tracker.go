@@ -12,6 +12,10 @@ import (
 	"novastream/models"
 )
 
+type playbackArchiver interface {
+	OnPlaybackStarted(models.PlaybackProgressUpdate)
+}
+
 // StreamTracker tracks active video streams for monitoring
 type StreamTracker struct {
 	streams       map[string]*TrackedStream
@@ -30,6 +34,7 @@ type StreamTracker struct {
 	mu                  sync.RWMutex
 	counter             uint64
 	playbackObserver    PlaybackActivityObserver
+	archiver            playbackArchiver
 	// externalSlots lists playbacks the tracker never sees transport for
 	// (VOD HLS sessions); see SetExternalSlotSource.
 	externalSlots func() []ExternalPlaybackSlot

@@ -174,6 +174,8 @@ func (app *serverApp) registerAdminPages() {
 	}
 	app.r.HandleFunc("/admin/api/debrid-status", app.adminUIHandler.RequireAuth(app.adminUIHandler.GetDebridStatus)).Methods(http.MethodGet)
 	app.r.HandleFunc("/admin/api/discovery/presets", app.adminUIHandler.RequireAuth(app.settingsHandler.RegionalDiscoveryPresets)).Methods(http.MethodGet)
+	app.r.HandleFunc("/admin/api/p2p/status", app.adminUIHandler.RequireAuth(app.pearTubeHandler.Status)).Methods(http.MethodGet)
+	app.r.HandleFunc("/account/api/p2p/status", app.adminUIHandler.RequireAuth(app.pearTubeHandler.Status)).Methods(http.MethodGet)
 	app.r.HandleFunc("/admin/api/user-settings", app.adminUIHandler.RequireAuth(app.adminUIHandler.GetUserSettings)).Methods(http.MethodGet)
 	app.r.HandleFunc("/admin/api/user-settings", app.adminUIHandler.RequireAuth(app.adminUIHandler.SaveUserSettings)).Methods(http.MethodPut)
 	app.r.HandleFunc("/admin/api/user-settings", app.adminUIHandler.RequireAuth(app.adminUIHandler.ResetUserSettings)).Methods(http.MethodDelete)

@@ -279,6 +279,7 @@ type serverApp struct {
 	liveHandler               *handlers.LiveHandler
 	liveLineupService         *livelineup.Service
 	localMediaHandler         *handlers.LocalMediaHandler
+	pearTubeHandler           *handlers.PearTubeHandler
 	epgService                *epg.Service
 	reconcileProfileLiveGuide func()
 	epgHandler                *handlers.EPGHandler

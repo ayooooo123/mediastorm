@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"log"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -24,6 +25,9 @@ func enrichPlaybackUpdateFromStream(update models.PlaybackProgressUpdate, meta S
 	}
 	if update.SeriesName == "" {
 		update.SeriesName = firstStreamValue(meta.SeriesName, meta.Title)
+	}
+	if update.ReleaseTitle == "" {
+		update.ReleaseTitle = firstStreamValue(meta.DisplayName, meta.Title)
 	}
 	if update.EpisodeName == "" {
 		update.EpisodeName = meta.EpisodeName
@@ -70,6 +74,9 @@ func (t *StreamTracker) StartStream(r *http.Request, path string, contentLength 
 
 // StartStreamWithAccount is like StartStream but also records the account ID.
 func (t *StreamTracker) StartStreamWithAccount(r *http.Request, path string, contentLength int64, rangeStart, rangeEnd int64, accountID string) (string, *int64, *int64) {
+	if r != nil && r.URL != nil && r.URL.Path == "/internal/peartube/source" {
+		return "", nil, nil
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.pruneStopSignalsLocked()
@@ -117,7 +124,11 @@ func (t *StreamTracker) StartStreamWithAccount(r *http.Request, path string, con
 		activityCounter: activityCounter,
 	}
 
+	newPlayback := !t.hasPlaybackSlotLocked(slotFilter{}, nil, trackedStreamSlotKey(stream), path)
 	t.streams[id] = stream
+	if newPlayback {
+		t.observePlaybackStartLocked(stream)
+	}
 	return id, bytesCounter, activityCounter
 }
 

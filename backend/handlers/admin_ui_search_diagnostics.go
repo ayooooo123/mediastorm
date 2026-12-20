@@ -15,6 +15,7 @@ import (
 	"novastream/internal/apiusage"
 
 	"novastream/services/debrid"
+	"novastream/services/peartube"
 )
 
 func (h *AdminUIHandler) RunSearchDiagnostics(w http.ResponseWriter, r *http.Request) {
@@ -322,6 +323,8 @@ func (h *AdminUIHandler) TestScraper(w http.ResponseWriter, r *http.Request) {
 		h.testMediaFusionScraper(w, req)
 	case "internetarchive":
 		h.testInternetArchiveScraper(w, req)
+	case "peartube":
+		h.testPearTubeScraper(w, req)
 	case "torrentio":
 		fallthrough
 	default:
@@ -358,6 +361,32 @@ func (h *AdminUIHandler) testDirectStremioScraper(w http.ResponseWriter, req Tes
 		"message":                fmt.Sprintf("Direct Stremio source is working (%d playable streams)", len(results)),
 		"count":                  len(results),
 		"nameMatchingSuggestion": sourceTestNameMatchingSuggestion(results, req.SkipNameFiltering),
+	})
+}
+
+func (h *AdminUIHandler) testPearTubeScraper(w http.ResponseWriter, req TestScraperRequest) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	client, err := peartube.New(req.URL, req.APIKey)
+	if err != nil {
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success": false,
+			"error":   fmt.Sprintf("PearTube relay is misconfigured: %v", err),
+		})
+		return
+	}
+	status, err := client.Status(ctx)
+	if err != nil {
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"success": false,
+			"error":   fmt.Sprintf("PearTube relay error: %v", err),
+		})
+		return
+	}
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"success": true,
+		"message": fmt.Sprintf("PearTube relay is working (%d peers, %d bytes stored)", status.Peers, status.BlobBytes),
 	})
 }
 

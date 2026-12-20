@@ -270,15 +270,27 @@ func (m *HLSManager) buildSeamlessLivePlaylist(session *HLSSession, onDiskConten
 	return sb.String()
 }
 
-const liveMinimumStartOffsetSeconds = 14
+const (
+	liveMinimumStartOffsetSeconds     = 14
+	liveCastMinimumStartOffsetSeconds = 28
+)
+
+func isCastLivePlaybackTarget(playbackTarget string) bool {
+	switch strings.ToLower(strings.TrimSpace(playbackTarget)) {
+	case "cast", "chromecast", "googlecast", "cast-direct", "direct-cast":
+		return true
+	default:
+		return false
+	}
+}
 
 // livePlaylistStartTagAfterBacklog is livePlaylistStartTag for a playlist whose media sequences
 // below backlogEnd are a timeshift backlog (hls_live_backlog.go): a player starts in the live
 // encode, at its first segment while it is still shorter than the usual start offset, never in the
 // backlog (which players would otherwise reach counting back from the edge).
-func livePlaylistStartTagAfterBacklog(content string, backlogEnd int) string {
+func livePlaylistStartTagAfterBacklog(content string, backlogEnd int, target ...string) string {
 	if backlogEnd <= 0 {
-		return livePlaylistStartTag(content)
+		return livePlaylistStartTag(content, target...)
 	}
 	snapshot := parseLivePlaylist(content)
 	if len(snapshot.Entries) == 0 || snapshot.TargetDuration <= 0 {
@@ -299,7 +311,11 @@ func livePlaylistStartTagAfterBacklog(content string, backlogEnd int) string {
 	if live <= 0 {
 		return ""
 	}
-	offset := max(liveMinimumStartOffsetSeconds, liveTarget*liveStallTargetDurations)
+	minOffset := liveMinimumStartOffsetSeconds
+	if len(target) > 0 && isCastLivePlaybackTarget(target[0]) {
+		minOffset = liveCastMinimumStartOffsetSeconds
+	}
+	offset := max(minOffset, liveTarget*liveStallTargetDurations)
 	if live >= float64(offset) {
 		return fmt.Sprintf("#EXT-X-START:TIME-OFFSET=-%d,PRECISE=YES", offset)
 	}
@@ -310,14 +326,19 @@ func livePlaylistStartTagAfterBacklog(content string, backlogEnd int) string {
 }
 
 // RFC 8216 recommends starting an open live playlist at least three target durations behind its
-// edge. Keep the historical 14-second latency for two-second Cast transcodes, but derive a deeper
-// start for stream-copy sources with long GOPs. Omit the tag until that point exists in the window.
-func livePlaylistStartTag(content string) string {
+// edge. Keep the historical 14-second latency for general/native live streams, but use a deeper
+// 28-second start for Cast transcodes to give the Chromecast a safety buffer against upstream gaps.
+// Omit the tag until that point exists in the window.
+func livePlaylistStartTag(content string, target ...string) string {
 	snapshot := parseLivePlaylist(content)
 	if len(snapshot.Entries) == 0 || snapshot.TargetDuration <= 0 {
 		return ""
 	}
-	offset := max(liveMinimumStartOffsetSeconds, snapshot.TargetDuration*liveStallTargetDurations)
+	minOffset := liveMinimumStartOffsetSeconds
+	if len(target) > 0 && isCastLivePlaybackTarget(target[0]) {
+		minOffset = liveCastMinimumStartOffsetSeconds
+	}
+	offset := max(minOffset, snapshot.TargetDuration*liveStallTargetDurations)
 	playlistDuration := 0.0
 	for _, entry := range snapshot.Entries {
 		playlistDuration += entry.Duration

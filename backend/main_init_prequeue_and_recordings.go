@@ -17,6 +17,7 @@ import (
 	"novastream/services/debrid"
 	"novastream/services/epg"
 	"novastream/services/livelineup"
+	"novastream/services/peartube"
 	"novastream/services/recordings"
 	"novastream/services/streaming"
 )
@@ -249,6 +250,16 @@ func (app *serverApp) initPrequeueAndRecordings() {
 	app.localMediaHandler.SetMetadataLanguageProviders(app.metadataService, app.cfgManager, app.userSettingsService)
 	app.localMediaHandler.SetRemoteMediaService(app.remoteMediaService)
 	app.localMediaHandler.SetLibraryAccessService(app.libraryAccessService)
+	// PearTube: archive played titles to the configured relay, and serve the
+	// relay the sources only MediaStorm can read. Reconfigured on settings save.
+	app.pearTubeHandler = handlers.NewPearTubeHandler(compositeProvider)
+	app.pearTubeHandler.SetVideoHandler(app.videoHandler)
+	app.pearTubeHandler.SetIMDBResolver(app.metadataService)
+	app.pearTubeHandler.ApplyPearTubeSettings(app.settings)
+	app.settingsHandler.SetPearTubeConfigurer(app.pearTubeHandler)
+	app.r.Handle(peartube.SourceRoute, app.pearTubeHandler.Sources()).Methods(http.MethodGet, http.MethodHead)
+	app.historyHandler.SetArchiver(app.pearTubeHandler)
+	handlers.GetStreamTracker().SetPlaybackArchiver(app.pearTubeHandler)
 	// Catalog titles a local library has play from there ("Library copy").
 	app.prequeueHandler.SetLibraryCopies(app.localMediaHandler.FindLibraryCopy)
 	app.userSettingsHandler.LocalMedia = app.localMediaService

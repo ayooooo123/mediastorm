@@ -148,7 +148,7 @@ func (m *HLSManager) ServePlaylist(w http.ResponseWriter, r *http.Request, sessi
 		session.mu.RLock()
 		liveFrom := session.liveEncodedFrom
 		session.mu.RUnlock()
-		if startTag := livePlaylistStartTagAfterBacklog(playlistContent, max(session.liveBacklogEnd(), liveFrom)); startTag != "" {
+		if startTag := livePlaylistStartTagAfterBacklog(playlistContent, max(session.liveBacklogEnd(), liveFrom), session.PlaybackTarget); startTag != "" {
 			headerTags = append(headerTags, startTag)
 		}
 	}

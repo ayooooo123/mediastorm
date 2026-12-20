@@ -206,6 +206,9 @@ func displayName(name, fallback string) string {
 
 // reloadServices reloads services that cache configuration at startup
 func (h *SettingsHandler) reloadServices(s config.Settings) {
+	if h.PearTube != nil {
+		h.PearTube.ApplyPearTubeSettings(s)
+	}
 	// Reload NNTP connection pool with new usenet providers
 	if h.PoolManager != nil {
 		pool.SetLoadMode(h.PoolManager, s.UsenetPool.LoadMode)

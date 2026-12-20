@@ -432,7 +432,7 @@ func hasActiveDirectStreamScrapers(scrapers []config.TorrentScraperConfig) bool 
 			continue
 		}
 		switch strings.ToLower(strings.TrimSpace(scraper.Type)) {
-		case "aiostreams", directStremioType, "comet", "mediafusion", "internetarchive":
+		case "aiostreams", directStremioType, "comet", "mediafusion", "internetarchive", config.TorrentScraperTypePearTube:
 			return true
 		}
 	}
