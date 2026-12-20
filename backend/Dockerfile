@@ -1,6 +1,11 @@
 # syntax=docker/dockerfile:1.7
 # mediastorm Backend Dockerfile
 
+# Which stage provides the /watch web bundle: web-builder (full web build) or
+# web-stub (empty bundle, fast CI/fork builds). Must be declared before the
+# first FROM so the web-dist alias below can resolve it.
+ARG WEB_APP_STAGE=web-builder
+
 # Web client (web/), served at /watch. Its output is static and architecture
 # independent, so build it once on the native builder platform instead of per
 # target platform in multi-arch buildx jobs.
@@ -14,6 +19,16 @@ COPY web/ ./
 # Shared theme palette (web/src/styles/index.css imports it from ../backend).
 COPY backend/handlers/static/themes.css /backend/handlers/static/themes.css
 RUN npm run build
+
+# Empty web bundle used by CI/fork builds that omit /watch (the backend serves
+# a friendly placeholder at /watch when the dist is empty).
+# Select with: docker build --build-arg WEB_APP_STAGE=web-stub
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS web-stub
+RUN mkdir -p /web/dist
+
+# Alias resolving to the selected web stage; BuildKit only builds the stage
+# this actually references, so web-stub builds skip the web build entirely.
+FROM ${WEB_APP_STAGE} AS web-dist
 
 # Build stage
 FROM golang:1.26.12-bookworm@sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff AS builder
@@ -367,7 +382,7 @@ WORKDIR /app
 COPY --from=builder --chown=root:root --chmod=0755 /app/mediastorm .
 
 # Copy the web client. The backend serves it from /watch.
-COPY --from=web-builder /web/dist /opt/strmr-web
+COPY --from=web-dist /web/dist /opt/strmr-web
 ENV STRMR_WEB_APP_DIR=/opt/strmr-web
 
 # Copy the iroh remote-access bridge binary. MEDIASTORM_IROH_DIRECT_DIR points the
